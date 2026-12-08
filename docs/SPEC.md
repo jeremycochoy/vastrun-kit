@@ -295,7 +295,7 @@ Behaviour:
 
   This is the only place the `--force` flag for `--all` is named. The error must always print, every time, no exceptions, no prompt.
 
-- **`--all` + `--force`**: enumerate every instance returned by `vastai show instances`. For each, print one heads-up line `<id>  <label or '-'>  <num>× <gpu_name>  uptime <Hh Mm>  spent $X.XX  (<status>)`, then issue destroy and verify. After verification append `  → destroyed` (verified) or `  → WARNING: not confirmed` (unverified) on the same line, or as a follow-up indented line. No marker check. No prompt — `--force` is the explicit "yes". Exit 0 if every destroy verified, 1 if any did not.
+- **`--all` + `--force`**: enumerate every instance returned by `vastai show instances-v1`. For each, print one heads-up line `<id>  <label or '-'>  <num>× <gpu_name>  uptime <Hh Mm>  spent $X.XX  (<status>)`, then issue destroy and verify. After verification append `  → destroyed` (verified) or `  → WARNING: not confirmed` (unverified) on the same line, or as a follow-up indented line. No marker check. No prompt — `--force` is the explicit "yes". Exit 0 if every destroy verified, 1 if any did not.
 
 - **Reporting after a single destroy**: snapshot the instance via `find_instance` (or `vastai show instance <id>`) immediately *before* issuing the destroy — once the instance is gone the API drops the row, so uptime/cost must be captured up-front. Then:
   - Verified: print a multi-line summary to stdout and exit 0:
@@ -309,7 +309,7 @@ Behaviour:
     Missing fields render as `-` / `<none>` rather than blanks; the summary is the agent's only confirmation that the right machine went down and the only place it can capture final cost without a follow-up `vastrun-status`.
   - Unverified: `WARNING: destroy request sent for <id> (label '<label or none>', <num>× <gpu_name>, spent $X.XX) but the API did not confirm termination — the instance may still be billing. Check with: vastrun-status` to stderr, exit 1.
 
-Verification: after issuing `vastai destroy instance <id>`, poll `vastai show instances` for up to 30 seconds (six attempts at 5s each). If the instance is gone or in a terminal state (`exited`, `offline`, `destroyed`, `expired`, or empty), return True. Otherwise issue one more destroy and poll for another 30s. Still running after that → return False; the warning above applies.
+Verification: after issuing `vastai destroy instance <id>`, poll `vastai show instances-v1` for up to 30 seconds (six attempts at 5s each). If the instance is gone or in a terminal state (`exited`, `offline`, `destroyed`, `expired`, or empty), return True. Otherwise issue one more destroy and poll for another 30s. Still running after that → return False; the warning above applies.
 
 The required `LABEL` is what disambiguates concurrent runs on a single host. (Marker scope: see Multi-tenant > Ownership scope.)
 
@@ -353,11 +353,11 @@ vastrun-status --json
 
 List all instances on the account (regardless of owner).
 
-The default invocation is a single-shot, non-blocking call: it issues one `vastai show instances`, prints the table, and exits immediately — safe to call from agent loops that just need a snapshot. `--watch` turns the same command into a long-running poll that blocks until Ctrl-C; agents may use it, but should treat it as a blocking call (it ties up a session for the duration).
+The default invocation is a single-shot, non-blocking call: it lists the instances once (`vastai show instances-v1`, page by page), prints the table, and exits immediately — safe to call from agent loops that just need a snapshot. `--watch` turns the same command into a long-running poll that blocks until Ctrl-C; agents may use it, but should treat it as a blocking call (it ties up a session for the duration).
 
 | Flag | Required? | Default | Meaning |
 |------|-----------|---------|---------|
-| `--json` | no | off | Output the raw `vastai show instances` JSON list. |
+| `--json` | no | off | Output the instance rows of `vastai show instances-v1` as one JSON list. |
 | `--watch` / `-w` | no | off | Blocking. Re-run on a fixed interval until Ctrl-C. Implementation must use clear-and-reprint, not Rich `Live`. |
 | `--interval N` | no | 5 | Refresh interval in seconds (only with `--watch`). Must be ≥ 1. |
 
@@ -628,7 +628,7 @@ Wrapping rules for the upstream `vastai` PyPI CLI:
 - Invalid JSON from `--raw` raises with the first 200 chars of output.
 - Stderr from a failed call is appended to the error message.
 
-`find_instance` walks the full `show instances` list; if `list_instances` raises, the error propagates (callers like the provision CLI's hardware-summary lookup catch and continue).
+`find_instance` walks the full `show instances-v1` list (every page, by `next_token`); if `list_instances` raises, the error propagates (callers like the provision CLI's hardware-summary lookup catch and continue).
 
 ## Internal architecture
 
