@@ -12,6 +12,7 @@ from __future__ import annotations
 from . import errors, vastai_cli
 
 PAGE_LIMIT = 25  # the largest page that the API gives
+MAX_PAGES = 400  # 10,000 rows; a longer chain of tokens is an API fault
 
 
 def _page_rows(page: object) -> list[dict]:
@@ -31,7 +32,7 @@ def list_instances() -> list[dict]:
     rows: list[dict] = []
     seen_tokens: set[str] = set()
     token: str | None = None
-    while True:
+    for _ in range(MAX_PAGES):
         args = ["show", "instances-v1", "--limit", str(PAGE_LIMIT)]
         if token:
             args += ["--next-token", token]
@@ -43,6 +44,7 @@ def list_instances() -> list[dict]:
         if token in seen_tokens:
             raise errors.VastaiCliError(f"`vastai show instances-v1` repeated next_token {token!r}")
         seen_tokens.add(token)
+    raise errors.VastaiCliError(f"`vastai show instances-v1` gave a next_token after {MAX_PAGES} pages")
 
 
 def find_instance(inst_id: int) -> dict | None:

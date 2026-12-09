@@ -42,8 +42,25 @@ def test_list_instances_reads_every_page(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_list_instances_stops_on_a_repeated_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(instances.vastai_cli, "run_vastai_raw",
                         lambda args, **kw: _page([{"id": 1}], "same"))
-    with pytest.raises(errors.VastaiCliError, match="next_token"):
+    with pytest.raises(errors.VastaiCliError, match="repeated next_token"):
         instances.list_instances()
+
+
+def test_list_instances_stops_after_max_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A chain of new tokens with no end raises: a destroy poll must never hang."""
+    calls: list[list[str]] = []
+
+    def fake(args, **kwargs):  # noqa: ANN001
+        calls.append(args)
+        if len(calls) > 10:
+            raise AssertionError("list_instances has no page limit")
+        return _page([{"id": len(calls)}], f"tok-{len(calls)}")
+
+    monkeypatch.setattr(instances, "MAX_PAGES", 3)
+    monkeypatch.setattr(instances.vastai_cli, "run_vastai_raw", fake)
+    with pytest.raises(errors.VastaiCliError, match="3 pages"):
+        instances.list_instances()
+    assert len(calls) == 3
 
 
 def test_list_instances_empty_list(monkeypatch: pytest.MonkeyPatch) -> None:

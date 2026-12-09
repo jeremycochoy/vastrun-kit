@@ -80,8 +80,8 @@ the old list. With `--all` and `--raw`, the CLI returns the first page only.
 
 Workaround: `instances.list_instances` calls `show instances-v1 --limit 25`
 and follows `next_token` with `--next-token` until it is empty. A payload
-with no `instances` list, or a token that comes back twice, raises
-`VastaiCliError`. Regression tests are in `test_instances.py`.
+with no `instances` list, a token that comes back twice, or a token after
+400 pages raises `VastaiCliError`. Regression tests are in `test_instances.py`.
 
 ## `start_date` in `vastai show instances --raw` is a Unix epoch float
 
