@@ -64,6 +64,25 @@ Workaround: `ssh.attach_ssh_key` treats any stdout containing
 `already associated` (case-insensitive) as success — no retry, no raise.
 A regression test covers this in `test_ssh.py`.
 
+## `vastai show instances` answers HTTP 410: use `show instances-v1`
+
+From 2026-12-07, `vastai show instances --raw` (vastai 1.0.8) exits 0 with an
+empty stdout. Its stderr holds a deprecation line and
+`{"error": true, "status_code": 410, "msg": "/api/v0/instances/ is deprecated.
+Use /api/v1/instances/ instead."}`. Every kit command that lists the
+instances (status, destroy, restart, exec, bid, the provision boot wait) then
+failed with "returned empty stdout".
+
+`vastai show instances-v1 --raw` returns one page as a JSON object: the rows
+are in `instances`, the next page token is in `next_token` (empty on the last
+page), at most 25 rows a page (`--limit`). The rows have the same fields as
+the old list. With `--all` and `--raw`, the CLI returns the first page only.
+
+Workaround: `instances.list_instances` calls `show instances-v1 --limit 25`
+and follows `next_token` with `--next-token` until it is empty. A payload
+with no `instances` list, a token that comes back twice, or a token after
+400 pages raises `VastaiCliError`. Regression tests are in `test_instances.py`.
+
 ## `start_date` in `vastai show instances --raw` is a Unix epoch float
 
 Not ISO-8601. Always parse with `time.time() - float(start)`. Calling
