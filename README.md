@@ -151,7 +151,7 @@ vastrun-kit's threat model: multiple agents and humans running `vastrun-*` concu
 2. Validate SSH key (read, strip, reject empty) and image format (must contain `:`). Resolve the effective image: Blackwell offer + no explicit image → `BLACKWELL_IMAGE`; otherwise default `IMAGE`.
 3. Refuse if account credit < $0.10.
 4. One `vastai create instance` call, with `--login` when registry credentials are set. Empty stdout (a known CLI bug where create may have succeeded silently) → exit 1 with a recovery message naming the offer ID. **No scan-and-recover** — that path has historically caused duplicate instances.
-5. `wait_for_boot` (60 × 5s = 5 min). DOA (`error` substring in `status_msg`), outbid (`intended_status == stopped`), terminal state, or boot timeout → exit 1 with the instance ID and recovery commands.
+5. `wait_for_boot` (60 × 5s = 5 min). DOA (a line of `status_msg` that starts with the word `error`), outbid (`intended_status == stopped`), terminal state, or boot timeout → exit 1 with the instance ID and recovery commands.
 6. Sleep, attach SSH key (3× retry, 2s backoff), sleep, resolve SSH endpoint (the direct port first, then the Vast.ai proxy, as `vastai ssh-url` does), `wait_for_ssh` (15 × 2s).
 7. Write `/tmp/vastrun_owner.json`. The marker MUST end up on disk — without it every destructive command refuses to act on the instance, so on write failure the error message names the explicit recovery command.
 8. Hello-world probe; print summary (instance ID, hardware, SSH command, cost, label) and a Next-tip.

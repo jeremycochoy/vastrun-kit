@@ -7,12 +7,18 @@ turns the BootFailure.reason token into the user-facing message.
 
 from __future__ import annotations
 
+import re
 import time
 
 from . import config, errors
 from .instances import find_instance
 
 _TERMINAL_STATES = frozenset({"exited", "offline", "destroyed", "expired"})
+# A status_msg line that starts with the word "error", after an optional BuildKit
+# step prefix ("#7 " or "#7 22.84 ") or "docker: ". Vast.ai puts the image pull and
+# build log in status_msg, and package names such as liberror-perl hold "error"
+# inside a line: a substring match declared healthy boots DOA.
+_DOA_LINE = re.compile(r"\s*(?:#\d+\s+(?:[\d.]+\s+)?)?(?:docker:\s*)?error\b", re.IGNORECASE)
 
 
 class BootFailure(errors.VastrunError):
@@ -38,8 +44,7 @@ def wait_for_boot(inst_id: int) -> dict:
         else:
             if inst.get("actual_status") == "running":
                 return inst
-            status_msg = (inst.get("status_msg") or "").lower()
-            if "error" in status_msg:
+            if _is_doa(inst.get("status_msg") or ""):
                 raise BootFailure(inst_id, "doa")
             if inst.get("intended_status") == "stopped":
                 raise BootFailure(inst_id, "preempted")
@@ -47,3 +52,8 @@ def wait_for_boot(inst_id: int) -> dict:
                 raise BootFailure(inst_id, "terminal")
         time.sleep(config.BOOT_POLL_SECONDS)
     raise BootFailure(inst_id, "timeout")
+
+
+def _is_doa(status_msg: str) -> bool:
+    """True when a line of status_msg reports a Docker or build error (see _DOA_LINE)."""
+    return any(_DOA_LINE.match(line) for line in status_msg.splitlines())
