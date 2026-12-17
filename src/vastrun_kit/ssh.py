@@ -23,17 +23,18 @@ _SSH_OPTS: tuple[str, ...] = (
 
 
 def parse_ssh_endpoint(inst: dict) -> tuple[str, int] | None:
-    """Resolve (host, port). Try `ssh_host` + `ssh_port`, then `public_ipaddr` +
-    `ports['22/tcp'][0]['HostPort']`. Return None if both routes fail."""
-    host, port = inst.get("ssh_host"), inst.get("ssh_port")
-    if host and port:
-        return str(host), int(port)
+    """Resolve (host, port) in the order of `vastai ssh-url`. Try the direct port,
+    `public_ipaddr` + `ports['22/tcp'][0]['HostPort']`, then the Vast.ai proxy,
+    `ssh_host` + `ssh_port`. Return None if both routes fail."""
     ip = inst.get("public_ipaddr")
     mapping = (inst.get("ports") or {}).get("22/tcp") or []
     if ip and mapping:
         hp = mapping[0].get("HostPort")
         if hp:
-            return str(ip), int(hp)
+            return str(ip).strip(), int(hp)
+    host, port = inst.get("ssh_host"), inst.get("ssh_port")
+    if host and port:
+        return str(host), int(port)
     return None
 
 

@@ -11,21 +11,34 @@ from vastrun_kit import config, errors, ssh
 # ----- parse_ssh_endpoint -------------------------------------------------- #
 
 
-def test_parse_ssh_endpoint_prefers_ssh_host_port() -> None:
+PROXY_AND_DIRECT = {
+    "ssh_host": "ssh5.vast.ai",
+    "ssh_port": 12345,
+    "public_ipaddr": "1.2.3.4",
+    "ports": {"22/tcp": [{"HostIp": "0.0.0.0", "HostPort": "22000"}]},
+}
+
+
+def test_parse_ssh_endpoint_prefers_the_direct_port_like_vastai_ssh_url() -> None:
+    assert ssh.parse_ssh_endpoint(PROXY_AND_DIRECT) == ("1.2.3.4", 22000)
+
+
+def test_parse_ssh_endpoint_uses_the_proxy_without_a_port_map() -> None:
+    for ports in (None, {}, {"22/tcp": []}):
+        inst = {**PROXY_AND_DIRECT, "ports": ports}
+        assert ssh.parse_ssh_endpoint(inst) == ("ssh5.vast.ai", 12345)
+
+
+def test_parse_ssh_endpoint_uses_the_direct_port_without_a_proxy() -> None:
     inst = {
-        "ssh_host": "ssh5.vast.ai",
-        "ssh_port": 12345,
         "public_ipaddr": "1.2.3.4",
         "ports": {"22/tcp": [{"HostPort": "22000"}]},
     }
-    assert ssh.parse_ssh_endpoint(inst) == ("ssh5.vast.ai", 12345)
+    assert ssh.parse_ssh_endpoint(inst) == ("1.2.3.4", 22000)
 
 
-def test_parse_ssh_endpoint_falls_back_to_public_ip_and_port_map() -> None:
-    inst = {
-        "public_ipaddr": "1.2.3.4",
-        "ports": {"22/tcp": [{"HostPort": "22000"}]},
-    }
+def test_parse_ssh_endpoint_strips_the_public_ip() -> None:
+    inst = {**PROXY_AND_DIRECT, "public_ipaddr": "1.2.3.4\n"}
     assert ssh.parse_ssh_endpoint(inst) == ("1.2.3.4", 22000)
 
 

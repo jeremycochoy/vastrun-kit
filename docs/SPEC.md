@@ -148,7 +148,7 @@ Internal flow executed by `vastrun-provision <OFFER_ID>` — stated once here so
 4. Check balance. If < $0.10, exit 1 pointing at the billing page.
 5. Issue one `vastai create instance` call. With registry credentials set, add `--login "-u USER -p TOKEN REGISTRY"`, where `REGISTRY` is the host part of the image name (`docker.io` when the name has none). On empty stdout (Vast.ai CLI quirk where the create may have succeeded silently), exit 1 with a message directing the user at `vastrun-status` and `vastrun-destroy <id> --force`. **Do not** scan-and-recover — that path has caused duplicate instances. If create errors with a non-empty message, surface it and exit 1.
 6. `wait_for_boot` (60 × 5s = 5 min). On timeout / DOA / preemption, exit 1 with a message naming the instance ID, `vastrun-status`, and `vastrun-destroy`.
-7. Sleep `POST_BOOT_GRACE_SECONDS`. Attach SSH key (3 retries, 2s backoff). Sleep `POST_ATTACH_KEY_GRACE_SECONDS`. Resolve SSH endpoint. `wait_for_ssh` (15 × 2s).
+7. Sleep `POST_BOOT_GRACE_SECONDS`. Attach SSH key (3 retries, 2s backoff). Sleep `POST_ATTACH_KEY_GRACE_SECONDS`. Resolve SSH endpoint: the direct port (`public_ipaddr` + the host port of `22/tcp`) first, then the Vast.ai proxy (`ssh_host` + `ssh_port`). This is the order of `vastai ssh-url`. `create instance --direct` and the search floor `direct_port_count>=1` give each instance a direct port. `wait_for_ssh` (15 × 2s).
 8. Write the on-instance ownership marker. If the write fails, exit 1 naming the instance ID and pointing at `vastrun-destroy`. The marker must end up on disk — there is no best-effort fallback. The marker is an ownership tag, not a reuse key.
 9. Run a hello-world probe (see Failure modes).
 10. Print the success summary (format documented under `vastrun-provision`).
@@ -372,7 +372,7 @@ Display columns, in order:
 | Uptime | `now - start_date` | `Hh Mm` or `Mm` or `-` |
 | Cost/h | `dph_total` | `$X.XXXX` or `-` |
 | Spent | `(now - start) / 3600 * dph_total` | `$X.XX` or `-` |
-| SSH Address | `parse_ssh_endpoint` result | `host:port` or `-` |
+| SSH Address | `parse_ssh_endpoint` result: the direct port first, then the proxy | `host:port` or `-` |
 
 The Label column is the user's primary confirmation channel for `vastrun-rename` — after a rename, the next `vastrun-status` snapshot must show the new label.
 
