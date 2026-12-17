@@ -4,6 +4,8 @@ Behaviour under test (from SPEC > vastrun-exec):
   - Resolve SSH endpoint via `ssh.resolve_ssh_endpoint`.
   - Stream the command via `ssh.ssh_exec(host, port, command, stream=True)`.
   - On rc==255 (SSH transport failure), retry once after a 3s sleep.
+  - `--timeout SECONDS` limits each SSH session (default 30, 0 = no limit).
+    At the limit: no retry, a recovery message on stderr, exit 124.
   - Best-effort spent-so-far footer on stderr — silent if it raises.
   - Propagate the command's exit code; exit 1 only on missing creds or
     unresolvable SSH endpoint.
@@ -11,12 +13,13 @@ Behaviour under test (from SPEC > vastrun-exec):
 
 from __future__ import annotations
 
+import subprocess
 import time
 
 import pytest
 from typer.testing import CliRunner
 
-from vastrun_kit import errors
+from vastrun_kit import config, errors
 from vastrun_kit.cli import exec_cmd
 
 runner = CliRunner()
@@ -26,10 +29,12 @@ def _patch_ssh(
     monkeypatch: pytest.MonkeyPatch,
     *,
     endpoint: tuple[str, int] | None = ("h.example", 22),
-    rcs: list[int] | None = None,
+    rcs: list[int | BaseException] | None = None,
     find: object = "unset",
 ) -> dict[str, list]:
-    """Stub ssh / instances / time.sleep. Returns a dict capturing call args."""
+    """Stub ssh / instances / time.sleep. Returns a dict capturing call args.
+
+    An exception in `rcs` is raised by that ssh_exec call instead of returned."""
     seen: dict[str, list] = {"exec": [], "endpoint": [], "sleep": [], "find": []}
 
     def fake_resolve(inst_id: int):
@@ -40,10 +45,10 @@ def _patch_ssh(
 
     def fake_exec(host, port, command, **kwargs):  # noqa: ANN001
         seen["exec"].append({"host": host, "port": port, "command": command, "kwargs": kwargs})
-        try:
-            return next(rc_iter), "", ""
-        except StopIteration:
-            return (rcs[-1] if rcs else 0), "", ""
+        outcome = next(rc_iter, rcs[-1] if rcs else 0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome, "", ""
 
     def fake_sleep(s):  # noqa: ANN001
         seen["sleep"].append(s)
@@ -122,6 +127,82 @@ def test_endpoint_none_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
     assert seen["exec"] == []
     # Diagnostic mentions the instance id and is on stderr
     assert "12345" in result.stderr
+
+
+# ---------- --timeout ----------------------------------------------------- #
+
+_SSH_PAYLOAD = "echo 'cGlwIGluc3RhbGwgeA==' | base64 -d | bash"
+
+
+def _expired(seconds: int) -> subprocess.TimeoutExpired:
+    """What subprocess.run raises at the limit. Its message holds the full ssh argv."""
+    return subprocess.TimeoutExpired(["ssh", "root@h.example", _SSH_PAYLOAD], seconds)
+
+
+def test_default_timeout_is_30_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _patch_ssh(monkeypatch, rcs=[0])
+    result = runner.invoke(exec_cmd.app, ["12345", "nvidia-smi"])
+    assert result.exit_code == 0
+    assert config.EXEC_TIMEOUT_SECONDS == 30
+    assert seen["exec"][0]["kwargs"]["timeout"] == config.EXEC_TIMEOUT_SECONDS
+
+
+def test_timeout_flag_sets_the_ssh_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _patch_ssh(monkeypatch, rcs=[0])
+    result = runner.invoke(exec_cmd.app, ["12345", "pip install x", "--timeout", "600"])
+    assert result.exit_code == 0
+    assert seen["exec"][0]["kwargs"]["timeout"] == 600
+
+
+def test_timeout_zero_means_no_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _patch_ssh(monkeypatch, rcs=[0])
+    result = runner.invoke(exec_cmd.app, ["12345", "pip install x", "--timeout", "0"])
+    assert result.exit_code == 0
+    assert seen["exec"][0]["kwargs"]["timeout"] is None
+
+
+def test_timeout_applies_to_the_255_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _patch_ssh(monkeypatch, rcs=[255, 0])
+    result = runner.invoke(exec_cmd.app, ["12345", "pip install x", "--timeout", "600"])
+    assert result.exit_code == 0
+    assert [call["kwargs"]["timeout"] for call in seen["exec"]] == [600, 600]
+
+
+def test_negative_timeout_is_a_usage_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _patch_ssh(monkeypatch, rcs=[0])
+    result = runner.invoke(exec_cmd.app, ["12345", "true", "--timeout", "-1"])
+    assert result.exit_code == 2
+    assert "Invalid value" in result.stderr
+    assert seen["exec"] == []
+
+
+def test_timeout_expiry_exits_124_with_a_recovery_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    inst = {"id": 12345, "dph_total": 0.50, "start_date": time.time() - 3600}
+    seen = _patch_ssh(monkeypatch, rcs=[_expired(30)], find=inst)
+    result = runner.invoke(exec_cmd.app, ["12345", "pip install x"])
+    assert result.exit_code == 124
+    # No retry: the first run can still be running on the instance
+    assert len(seen["exec"]) == 1
+    assert seen["sleep"] == []
+    # The message names the limit, the instance, the state and the flag
+    assert "30 s" in result.stderr
+    assert "instance 12345" in result.stderr
+    assert "still be running" in result.stderr
+    assert "--timeout SECONDS (0 = no limit)" in result.stderr
+    # No traceback with the ssh argv
+    assert _SSH_PAYLOAD not in result.stderr
+    # The instance still bills: the footer still prints
+    assert "spent so far" in result.stderr
+
+
+def test_timeout_expiry_on_the_255_retry_exits_124(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _patch_ssh(monkeypatch, rcs=[255, _expired(600)])
+    result = runner.invoke(exec_cmd.app, ["12345", "pip install x", "--timeout", "600"])
+    assert result.exit_code == 124
+    assert len(seen["exec"]) == 2
+    assert "600 s" in result.stderr
 
 
 # ---------- spent-so-far footer ------------------------------------------ #
