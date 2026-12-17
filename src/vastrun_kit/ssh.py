@@ -95,12 +95,13 @@ def ssh_exec(
     port: int,
     command: str,
     *,
-    timeout: int = config.SSH_PROBE_TIMEOUT_SECONDS,
+    timeout: int | None = config.SSH_PROBE_TIMEOUT_SECONDS,
     stream: bool = False,
 ) -> tuple[int, str, str]:
     """Run a shell command over SSH, base64-wrapped so Vast.ai's SSH proxy doesn't
     mangle compound commands. Returns (rc, stdout, stderr); stream=True inherits the
-    parent terminal and returns empty captured strings."""
+    parent terminal and returns empty captured strings. At `timeout` seconds
+    (None = no limit) the local ssh is killed and subprocess.TimeoutExpired raised."""
     b64 = base64.b64encode(command.encode()).decode()
     payload = f"echo '{b64}' | base64 -d | bash"
     cmd = ["ssh", *_SSH_OPTS, "-p", str(port), f"root@{host}", payload]

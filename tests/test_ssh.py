@@ -251,6 +251,21 @@ def test_ssh_exec_stream_mode_does_not_capture(
     assert kw.get("capture_output") is not True
 
 
+def test_ssh_exec_timeout_defaults_to_the_probe_timeout_and_none_is_no_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timeouts: list[object] = []
+
+    def fake_run(cmd, **kwargs):  # noqa: ANN001
+        timeouts.append(kwargs["timeout"])
+        return FakeProc(0)
+
+    monkeypatch.setattr(ssh.subprocess, "run", fake_run)
+    ssh.ssh_exec("h", 22, "true")
+    ssh.ssh_exec("h", 22, "pip install x", timeout=None, stream=True)
+    assert timeouts == [config.SSH_PROBE_TIMEOUT_SECONDS, None]
+
+
 # ----- wait_for_ssh -------------------------------------------------------- #
 
 

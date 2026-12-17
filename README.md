@@ -60,7 +60,7 @@ Every command is a standalone single-command Typer script.
 | `vastrun-restart ID LABEL` | Start an instance Vast.ai has put into `exited` (host-rebooted, etc). Reuses provision's boot-wait + SSH-probe. Does NOT rewrite the marker; original owner stays the owner. |
 | `vastrun-rename ID NEW_LABEL [--force]` | Relabel an instance you own. Rewrites the marker (preserving `created_at`) and updates the Vast.ai display label so both stay in sync. `--force` claims an UNCLAIMED instance; never overrides another host's marker. |
 | `vastrun-bid ID NEW_BID` | Raise/lower the bid on a spot instance to avoid preemption. No-op on on-demand instances. Hostname-checks the marker before acting. |
-| `vastrun-exec ID "command"` | Run a one-off shell command, streaming output. Propagates the command's exit code. |
+| `vastrun-exec ID "command" [--timeout SECONDS]` | Run a one-off shell command, streaming output. Propagates the command's exit code. After `--timeout` seconds (default 30, `0` = no limit), it stops the SSH session and exits 124. The command can then still be running on the instance. |
 
 ### Inspection
 

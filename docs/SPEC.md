@@ -459,6 +459,7 @@ Exit codes: 0 on success, 1 on validation failure, lookup failure, or downstream
 
 ```bash
 vastrun-exec 12345 "nvidia-smi"
+vastrun-exec 12345 "python prepare_data.py" --timeout 1800
 ```
 
 Run a one-off command on an existing instance, streaming its output.
@@ -467,6 +468,7 @@ Run a one-off command on an existing instance, streaming its output.
 |------|-----------|---------|---------|
 | `INSTANCE_ID` (positional) | yes | — | Target instance. |
 | `COMMAND` (positional) | yes | — | Shell command, run via bash. |
+| `--timeout SECONDS` | no | 30 | Stop the SSH session after SECONDS. `0` = no limit. |
 
 Behaviour:
 
@@ -475,10 +477,11 @@ Behaviour:
 - Wrap the command by base64-encoding and running `echo '<b64>' | base64 -d | bash` over SSH (survives Vast.ai's SSH proxy, which can mangle compound commands).
 - Stream output (no capture).
 - Exit 255 (SSH failure): retry once after 3s.
+- `--timeout` limits each SSH session: the first attempt and the retry. At the limit, kill the local `ssh` and do not retry: the command can still be running on the instance. Print to stderr the limit, the instance ID, a check that the command stopped (`vastrun-exec <id> "ps -ef"`), and `--timeout SECONDS (0 = no limit)`. No traceback: the `subprocess` error holds the full `ssh` command.
 - Best-effort `Instance <id>: $X.XX spent so far` print; silent on failure.
 - Propagate the command's exit code.
 
-Exit codes: 0 on success; command's exit code otherwise; 1 if the instance is missing.
+Exit codes: 0 on success; command's exit code otherwise; 1 if the instance is missing; 124 at the `--timeout` limit (the exit code of GNU `timeout`).
 
 ### `vastrun-forward`
 
