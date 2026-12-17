@@ -103,6 +103,7 @@ These are used when neither `.vastrun.toml` nor a CLI flag overrides them:
 | `BID_MULTIPLIER` | `1.3` | Spot bid = `min(min_bid * 1.3, max_bid)`. |
 | `DISK_GB` | `60` | Disk slice requested when creating an instance. |
 | `BOOT_TIMEOUT_ITERATIONS` | `60` | × `BOOT_POLL_SECONDS` = 5-min wait for boot. |
+| `OFFER_CACHE_TTL_SECONDS` | `900` | `vastrun-provision` uses a row that `vastrun-search` saved during this time. |
 | `BOOT_POLL_SECONDS` | `5` | Boot-poll interval. |
 | `SSH_READY_RETRIES` | `15` | `wait_for_ssh` poll count. |
 | `SSH_READY_DELAY_SECONDS` | `2` | `wait_for_ssh` interval. |
@@ -143,7 +144,7 @@ Non-overridable. Apply to every offer search.
 Internal flow executed by `vastrun-provision <OFFER_ID>` — stated once here so the per-command section can reference it. Always creates one fresh instance from one specific offer; there is no offer-search, no ranking, no banlist, no flock, and no internal retry.
 
 1. Load `.vastrun.toml` and credentials.
-2. Resolve the offer (`vastai search offers id=<OFFER_ID>`). If missing or no longer available, exit 1 with a message naming the offer ID and pointing at `vastrun-search`.
+2. Resolve the offer. First, read the row that `vastrun-search` saved for this offer ID less than `OFFER_CACHE_TTL_SECONDS` ago (`$XDG_CACHE_HOME/vastrun-kit/offers/<OFFER_ID>.json`, by default under `~/.cache`). Else find the ID in the 2 default searches, datacenter then non-datacenter. Vast.ai returns a different slice of offers on each search, so these searches can miss a live offer (see `docs/vastai-cli-quirks.md`). If both fail, exit 1 with a message naming the offer ID and pointing at `vastrun-search`. `vastai create instance` does the final check that the offer is still available.
 3. Validate SSH key (read, strip, reject empty). Validate image format (must contain `:`). Resolve the effective image: if `--image` / `vast.image` is unset and the offer's `gpu_name` matches `BLACKWELL_GPU_PREFIXES`, use `BLACKWELL_IMAGE`; otherwise `IMAGE`.
 4. Check balance. If < $0.10, exit 1 pointing at the billing page.
 5. Issue one `vastai create instance` call. With registry credentials set, add `--login "-u USER -p TOKEN REGISTRY"`, where `REGISTRY` is the host part of the image name (`docker.io` when the name has none). On empty stdout (Vast.ai CLI quirk where the create may have succeeded silently), exit 1 with a message directing the user at `vastrun-status` and `vastrun-destroy <id> --force`. **Do not** scan-and-recover — that path has caused duplicate instances. If create errors with a non-empty message, surface it and exit 1.
@@ -189,7 +190,7 @@ vastrun-search --gpu-model RTX_4090 --max-bid 0.50
 vastrun-search --gpu-model "A100,H100" --min-vram 80 --region EU
 ```
 
-Read-only. List offers matching the given filters as a table the caller (an agent or human) reads to pick one. Provisioning is a separate command that takes a specific offer ID. The agent does the picking — there is no auto-rank-and-create path.
+Read-only. List offers matching the given filters as a table the caller (an agent or human) reads to pick one. Provisioning is a separate command that takes a specific offer ID. The agent does the picking — there is no auto-rank-and-create path. Each listed row is saved in a local file for `vastrun-provision` (Provision flow, step 2).
 
 | Flag | Required? | Default | Meaning |
 |------|-----------|---------|---------|

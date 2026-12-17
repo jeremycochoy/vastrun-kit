@@ -12,7 +12,9 @@ The `id` field in the search query language refers to *instance* ids
 always returns `[]`, even for offer ids that exist and are rentable.
 SPEC.md's "Provision flow" step 2 was written assuming the filter worked.
 
-Workaround: `provision.resolve_offer` replays the package's safety-floor
+Workaround: `vastrun-search` saves each row that it lists (`offer_cache`),
+and `vastrun-provision` reads the row of its offer ID. Without a saved row,
+`provision.resolve_offer` replays the package's safety-floor
 query (the same one `vastrun-search` emits) and finds the offer with a
 client-side scan of the result rows. The query reuses
 `offers.OfferFilters()` + `build_offer_query`, so there is no duplication
@@ -28,6 +30,13 @@ high limit. Empirically the response caps around ~1000–4000 rows even
 with `--limit 10000`, and the rows are an internally-ranked subset.
 Specific offers shown by `vastrun-search` moments earlier are routinely
 absent from a blank-query result.
+
+The slice also changes between 2 identical calls. On 2026-12-17, 2
+consecutive calls with the same query returned different rows, and 20 to
+28 of the 64 rows of a call without `--limit` were absent from the same
+query with `--limit 10000`. The scan of `resolve_offer` missed 6 of 6
+offers that `vastrun-search` had listed seconds before. Thus the rows that
+`vastrun-search` saves are the main path, and the scan is the fallback.
 
 Workaround: target searches with the package's safety-floor constraints
 (reliability, disk, inet, num_gpus, total_flops). `provision.resolve_offer`

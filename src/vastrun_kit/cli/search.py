@@ -12,7 +12,7 @@ import sys
 
 import typer
 
-from .. import _table, client_config, config, errors, offers, vastai_cli
+from .. import _table, client_config, config, errors, offer_cache, offers, vastai_cli
 
 app = typer.Typer(add_completion=False)
 
@@ -155,3 +155,4 @@ def main(
     body = [_build_row(r, spot=spot, hardware=hardware) for r in survivors]
     typer.echo(_table.render_table(headers, body))
     typer.echo(f"Total: {total} offers (showing top {len(survivors)}).")
+    offer_cache.save_offers(survivors)  # vastrun-provision reads the listed rows (#30)

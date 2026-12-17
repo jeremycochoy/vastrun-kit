@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from vastrun_kit import boot, errors
+from vastrun_kit import boot, config, errors, offer_cache
 from vastrun_kit.cli import provision as provision_cli
 
 runner = CliRunner()
@@ -211,6 +211,24 @@ def test_offer_unavailable_exits_1(
     combined = result.stdout + (result.stderr or "")
     assert "8765432" in combined
     assert "vastrun-search" in combined
+
+
+def test_offer_that_vastrun_search_saved_needs_no_vastai_scan(
+    monkeypatch: pytest.MonkeyPatch, patch_flow: dict[str, Any]
+) -> None:
+    offer_cache.save_offers([{"id": 8765432, "gpu_name": "RTX 5090", "dph_total": 0.61}])
+
+    def boom(_oid):
+        raise AssertionError("resolve_offer must not run when vastrun-search saved the offer")
+
+    monkeypatch.setattr(provision_cli.provision, "resolve_offer", boom)
+    result = runner.invoke(
+        provision_cli.app,
+        ["8765432", "--label", "x", "--ssh-key", patch_flow["pub_path"]],
+    )
+    assert result.exit_code == 0, result.output
+    assert patch_flow["create_argv"]["offer_id"] == 8765432
+    assert patch_flow["create_argv"]["image"] == config.BLACKWELL_IMAGE  # the saved RTX 5090 row
 
 
 # ----- step-3: empty SSH pubkey file -------------------------------------- #

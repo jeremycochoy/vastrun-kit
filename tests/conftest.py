@@ -16,3 +16,4 @@ def _stub_credentials(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("VASTRUN_REGISTRY_TOKEN", raising=False)
     monkeypatch.setattr("vastrun_kit.client_config.PACKAGE_ENV", tmp_path / "_no_pkg.env")
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))

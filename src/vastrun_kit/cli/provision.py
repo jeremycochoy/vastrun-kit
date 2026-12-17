@@ -14,7 +14,8 @@ import time
 import typer
 
 from .. import (
-    boot, client_config, config, errors, instances, marker, provision, ssh, vastai_cli,
+    boot, client_config, config, errors, instances, marker, offer_cache, provision, ssh,
+    vastai_cli,
 )
 
 app = typer.Typer(add_completion=False)
@@ -70,7 +71,7 @@ def main(
     except FileNotFoundError as e:
         _exit1(str(e))
     try:
-        offer = provision.resolve_offer(offer_id)
+        offer = offer_cache.load_offer(offer_id) or provision.resolve_offer(offer_id)
     except errors.OfferUnavailableError as e:
         msg = str(e)
         if "vastrun-search" not in msg:
