@@ -519,7 +519,7 @@ Schema:
   "hostname": "macbook-pro",
   "label": "training-v1",
   "pid": 12345,
-  "created_at": "2026-04-29T08:14:00"
+  "created_at": "2026-04-29T08:14:00+00:00"
 }
 ```
 
@@ -528,7 +528,7 @@ Schema:
 | `hostname` | `socket.gethostname()` | Workstation that provisioned (or claimed) the instance. Cross-host check key. |
 | `label` | `--label` value | Disambiguates concurrent runs on the same host. Matches Vast.ai display label. |
 | `pid` | `os.getpid()` | Process that wrote the marker; informational. |
-| `created_at` | ISO 8601 second precision | First write time; preserved across `vastrun-rename`. |
+| `created_at` | `datetime.now(timezone.utc)`, ISO 8601 to the second | UTC, with the offset `+00:00`. First write time; preserved across `vastrun-rename`. |
 
 Lifecycle:
 
