@@ -54,7 +54,7 @@ Every command is a standalone single-command Typer script.
 | Command | What it does |
 |---------|--------------|
 | `vastrun-init` | Scaffold `.vastrun.toml` (and warn if no `.env` / `pyproject.toml` in CWD). |
-| `vastrun-search [filters]` | Read-only. List matching offers as a table sorted by DLPerf-per-dollar. The agent picks one. No-match prints a self-contained diagnostic naming the binding filter. |
+| `vastrun-search [filters]` | Read-only. List matching offers as a table sorted by DLPerf-per-dollar. The agent picks one. The listed rows are saved for `vastrun-provision`. No-match prints a self-contained diagnostic naming the binding filter. |
 | `vastrun-provision OFFER_ID --label NAME [--spot] [--image IMAGE] [--ssh-key PATH]` | Create one fresh instance from an Offer ID. Writes the on-instance ownership marker. One CLI invocation creates at most one billable instance. |
 | `vastrun-destroy ID LABEL` / `vastrun-destroy --all` | Destroy one instance. `LABEL` must equal the marker label (confirmation token); otherwise the destroy refuses. `--all` errors by default with a cross-tenant warning — bulk destroy is opt-in and explicit. |
 | `vastrun-restart ID LABEL` | Start an instance Vast.ai has put into `exited` (host-rebooted, etc). Reuses provision's boot-wait + SSH-probe. Does NOT rewrite the marker; original owner stays the owner. |
@@ -147,7 +147,7 @@ vastrun-kit's threat model: multiple agents and humans running `vastrun-*` concu
 
 `vastrun-provision <OFFER_ID> --label NAME` creates one fresh instance from one specific offer. There is no offer-search, no reuse, no banlist, no flock, no internal retry:
 
-1. Load `.vastrun.toml` + credentials. Resolve the offer via `vastai search offers id=<OFFER_ID>`; if it's gone, exit 1 pointing at `vastrun-search`.
+1. Load `.vastrun.toml` + credentials. Resolve the offer: the row that `vastrun-search` saved in the last 15 minutes, else a scan of the 2 default searches. If both miss it, exit 1 pointing at `vastrun-search`.
 2. Validate SSH key (read, strip, reject empty) and image format (must contain `:`). Resolve the effective image: Blackwell offer + no explicit image → `BLACKWELL_IMAGE`; otherwise default `IMAGE`.
 3. Refuse if account credit < $0.10.
 4. One `vastai create instance` call, with `--login` when registry credentials are set. Empty stdout (a known CLI bug where create may have succeeded silently) → exit 1 with a recovery message naming the offer ID. **No scan-and-recover** — that path has historically caused duplicate instances.

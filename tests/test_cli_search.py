@@ -15,7 +15,7 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from vastrun_kit import client_config, errors, offers, vastai_cli
+from vastrun_kit import client_config, errors, offer_cache, offers, vastai_cli
 from vastrun_kit.cli import search as search_cli
 
 runner = CliRunner()
@@ -486,3 +486,20 @@ def test_status_and_search_share_table_renderer() -> None:
     # Both modules must have the helper in their import graph (defensive: a
     # later refactor might inline it; this catches the regression).
     assert _table.render_table is status_cli._table.render_table  # type: ignore[attr-defined]
+
+
+
+# ----- the listed rows are saved for vastrun-provision (#30) -------------- #
+
+
+def test_search_saves_the_listed_offers_for_vastrun_provision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_no_toml(monkeypatch)
+    monkeypatch.setattr(vastai_cli, "run_vastai_raw", lambda *_a, **_kw: _three_offers())
+    result = runner.invoke(search_cli.app, ["--limit", "2"])
+    assert result.exit_code == 0, result.output
+    assert offer_cache.load_offer(2003)["id"] == 2003
+    assert offer_cache.load_offer(2002)["id"] == 2002
+    assert offer_cache.load_offer(2001) is None  # not listed: cut by --limit
+
