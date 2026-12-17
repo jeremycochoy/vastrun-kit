@@ -1,7 +1,8 @@
 """`vastrun-exec` — run a one-off command on an instance, streaming output.
 
 The command is wrapped in base64 by `ssh.ssh_exec`; we delegate transport,
-retry SSH transport failures (rc==255) once after a 3s sleep, and propagate
+retry SSH transport failures (rc==255) once after a 3s sleep, then once on the
+direct port (the Vast.ai proxy can refuse every connection), and propagate
 the user's command exit code. `--timeout` limits each SSH session. At the
 limit we exit 124, the exit code of GNU `timeout`, with no retry: the command
 can still be running on the instance. After the run we attempt a best-effort
@@ -56,12 +57,19 @@ def _print_timeout_error(inst_id: int, timeout: int) -> None:
     )
 
 
-def _run_with_retry(host: str, port: int, command: str, timeout: int | None) -> int:
-    """ssh_exec, then one retry after an SSH transport failure (rc 255)."""
-    rc, _, _ = ssh.ssh_exec(host, port, command, timeout=timeout, stream=True)
+def _run_with_retry(
+    inst_id: int, endpoint: tuple[str, int], command: str, timeout: int | None
+) -> int:
+    """ssh_exec. After an SSH transport failure (rc 255): one retry, then one attempt
+    on the direct port, because the Vast.ai proxy can refuse every connection."""
+    rc, _, _ = ssh.ssh_exec(*endpoint, command, timeout=timeout, stream=True)
     if rc == _SSH_TRANSPORT_RC:
         time.sleep(_SSH_RETRY_SLEEP_SECONDS)
-        rc, _, _ = ssh.ssh_exec(host, port, command, timeout=timeout, stream=True)
+        rc, _, _ = ssh.ssh_exec(*endpoint, command, timeout=timeout, stream=True)
+    if rc == _SSH_TRANSPORT_RC:
+        direct = ssh.fallback_endpoint(inst_id, endpoint)
+        if direct is not None:
+            rc, _, _ = ssh.ssh_exec(*direct, command, timeout=timeout, stream=True)
     return rc
 
 
@@ -92,9 +100,8 @@ def main(
         )
         raise typer.Exit(code=1)
 
-    host, port = endpoint
     try:
-        rc = _run_with_retry(host, port, command, timeout or None)  # 0 = no limit
+        rc = _run_with_retry(instance_id, endpoint, command, timeout or None)  # 0 = no limit
     except subprocess.TimeoutExpired:
         _print_timeout_error(instance_id, timeout)
         rc = _TIMEOUT_RC
