@@ -596,7 +596,7 @@ Errors are the primary documentation. When something goes wrong, the message mus
 
 ### Boot failures
 
-- **DOA detection**: when `status_msg` contains the substring `"error"` (case-insensitive) before the instance reaches `running`, fail immediately on the next poll. Don't wait the full 5-minute timeout for an obviously-broken docker_build, etc.
+- **DOA detection**: when a line of `status_msg` starts with the word `error` (case-insensitive) before the instance reaches `running`, fail immediately on the next poll. A BuildKit step prefix (`#7 ` or `#7 22.84 `) or `docker: ` can come before the word. Examples: `Error response from daemon: ...`, `#7 ERROR: process ... did not complete successfully`, `ERROR: failed to solve: ...`. Vast.ai puts the image pull and build log in `status_msg`, and package names such as `liberror-perl` contain `error` inside a line: such a line is not DOA. Don't wait the full 5-minute timeout for an obviously-broken docker_build, etc.
 - **Outbid / preempted before running**: when `intended_status == "stopped"`, fail.
 - **Terminal states** (`exited`, `offline`, `destroyed`, `expired`): fail.
 - **Boot timeout**: fail after `BOOT_TIMEOUT_ITERATIONS * BOOT_POLL_SECONDS` seconds.
@@ -656,5 +656,5 @@ Implementations are free to organize the package internally — module names, he
 - **Machine** — The physical host. Identified by `machine_id`. Multiple offers may map to one machine.
 - **Prosumer** — Vast.ai's term for non-datacenter hosts. Excluded by default; `--prosumer` opts in.
 - **Spot** — Interruptible bidding. User bids `min_bid * BID_MULTIPLIER` (capped at `max_bid`). Default is on-demand at `dph_total`. `--spot` opts in.
-- **DOA** — Dead on arrival. Instance errors out during boot. Detected via `error` substring in `status_msg`; fails immediately.
+- **DOA** — Dead on arrival. Instance errors out during boot. Detected via a line of `status_msg` that starts with the word `error`; fails immediately.
 - **LOCwT** — Lines Of Code without Tests. Simplicity budget. Each PR's diff defends its LOC delta.

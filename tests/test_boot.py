@@ -22,15 +22,40 @@ def _patch_polls(monkeypatch: pytest.MonkeyPatch, results: list[dict | None]) ->
     return seen
 
 
-def test_wait_for_boot_doa_status_msg(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_polls(
-        monkeypatch,
-        [{"status_msg": "docker_build error: bad image", "actual_status": "loading"}],
-    )
+@pytest.mark.parametrize(
+    "status_msg",
+    [
+        "Error: docker_build() error writing dockerfile",
+        "Error response from daemon: pull access denied for x/y, repository does not exist",
+        "docker: Error response from daemon: failed to create task for container\n",
+        '#7 ERROR: process "/bin/sh -c apt-get install -y openssh-server" did not complete '
+        "successfully: exit code: 100\n",
+        "#7 31.20 Setting up tmux (3.2a-4ubuntu0.4) ...\r\nERROR: failed to solve: exit code: 100\n",
+    ],
+)
+def test_wait_for_boot_doa_status_msg(monkeypatch: pytest.MonkeyPatch, status_msg: str) -> None:
+    _patch_polls(monkeypatch, [{"status_msg": status_msg, "actual_status": "loading"}])
     with pytest.raises(boot.BootFailure) as exc:
         boot.wait_for_boot(42)
     assert exc.value.reason == "doa"
     assert exc.value.inst_id == 42
+
+
+@pytest.mark.parametrize(
+    "status_msg",
+    [  # Lines of the Vast.ai image build on 2026-12-17: package names hold "error".
+        "#7 22.84 Selecting previously unselected package liberror-perl.\r\n"
+        "#7 22.84 Preparing to unpack .../55-liberror-perl_0.17029-1_all.deb ...\r\n",
+        "#7 6.758 Get:12 http://archive.ubuntu.com/ubuntu jammy/main amd64 libgpg-error0 "
+        "amd64 1.43-3 [69.7 kB]\n",
+    ],
+)
+def test_wait_for_boot_waits_on_error_inside_a_build_log_line(
+    monkeypatch: pytest.MonkeyPatch, status_msg: str,
+) -> None:
+    final = {"actual_status": "running", "id": 42}
+    _patch_polls(monkeypatch, [{"status_msg": status_msg, "actual_status": "loading"}, final])
+    assert boot.wait_for_boot(42) is final
 
 
 def test_wait_for_boot_preempted_intended_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
