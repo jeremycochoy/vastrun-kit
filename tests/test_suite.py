@@ -2,10 +2,10 @@
 
 The suite must end in 5 s on a loaded machine. A wall-clock limit is unstable on
 such a machine, thus these tests guard the settings that remove work instead:
-- pytest loads no anyio plugin (vastai needs anyio, and no test is async);
-- the objects of the collection are frozen, thus the 5 full GC collections that
-  pytest forces after the last test do not scan them;
-- `tmp_path` is one mkdir: each test still gets a new empty CWD.
+- pytest loads no anyio plugin. vastai needs anyio, and no test is async.
+- The objects of the collection are frozen. Thus the 5 full GC collections that
+  pytest forces after the last test do not scan them.
+- `tmp_path` is one mkdir, and each test still gets a new empty CWD.
 """
 
 from __future__ import annotations
