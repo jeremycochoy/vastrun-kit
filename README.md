@@ -161,6 +161,5 @@ Provisioning never auto-destroys, even on failure. Vast.ai's destroy queue can f
 ## Testing
 
 ```bash
-uv run pytest tests/ -x              # unit tests, no API key needed
-uv run pytest tests/ -m integration  # offer-search live calls, needs VASTAI_API_TOKEN
+uv run pytest tests/   # all the tests, no API key needed
 ```
