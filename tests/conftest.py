@@ -2,10 +2,25 @@
 
 from __future__ import annotations
 
+import gc
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """Freeze the objects of the collection. pytest forces 5 full GC collections
+    after the last test, and these collections then scan only the objects of the tests."""
+    gc.freeze()
+
+
+@pytest.fixture
+def tmp_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A new empty directory in the base directory of pytest, made by one mkdir.
+    The tmp_path of pytest lists all the directories of the earlier tests for each test."""
+    return Path(tempfile.mkdtemp(dir=tmp_path_factory.getbasetemp()))
 
 
 @pytest.fixture(autouse=True)
